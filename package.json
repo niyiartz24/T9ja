@@ -42,6 +42,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@prisma/prisma7": "^7.10.1",
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^20",
     "@types/qrcode": "^1.5.5",
