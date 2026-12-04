@@ -29,6 +29,13 @@ export default async function AdminHome() {
         </div>
       </div>
 
+      {s.attention.withdrawalsPending > 0 && (
+        <div role="alert" className="flex items-start gap-3 rounded-lg border p-4 text-sm">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <p>{s.attention.withdrawalsPending} withdrawal request(s) need your attention. <Link href="/admin/withdrawals" className="underline">Open withdrawals</Link></p>
+        </div>
+      )}
+
       {s.attention.toVerify > 0 && (
         <div role="alert" className="flex items-start gap-3 rounded-lg border p-4 text-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />

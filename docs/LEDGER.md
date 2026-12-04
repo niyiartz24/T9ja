@@ -154,3 +154,15 @@ Keys must belong to the same environment as PAYONUS_ENV. Sandbox helper: npm run
 Cause of "the scanner shows the overview": opening /scanner with no session sent people to /login and, after signing in, always to their dashboard overview
 (organizers and admins have no scanner as home). Now the scanner redirects to /login?next=/scanner and login returns there (only to known areas the role may use).
 Admin and organizer menus have a Scanner link (Scans is renamed Scan history).
+
+## Wallets: written, NOT yet verified
+A wallet is a ledger (WalletEntry rows), not stored money: payments stay in the PayOnUs/bank account. Balance = sum of a user's entries.
+Credit: when a paid order is confirmed (PayOnUs verified, or manual transfer confirmed) its total is credited, in the same transaction as the tickets, to the
+organizer whose referral link was used IF they are the event owner or on the event; otherwise to the event owner (so nobody earns from events that are not
+theirs by crafting a link). Admin-owned events with no organizer link credit the Super Admin wallet. Free orders credit nothing. Refund reverses the credit.
+Withdrawals: organizer saves a payout account once (10-digit account number), requests an amount (minimum 1,000 naira, from available balance). The full amount is
+debited at once (the hold; the user row is locked so simultaneous requests cannot overdraw). Ticket9ja keeps a 2.5% fee (WITHDRAWAL_FEE_BPS), the organizer is paid the
+rest. The Super Admin approves (or rejects with a reason: the full amount returns to the wallet), sends the money himself, then marks it paid. Organizer gets emails.
+Pages: organizer Wallet; admin Wallets (overall wallet, every organizer, per-organizer statement, "Credit past paid orders" for sales before wallets) and Withdrawals.
+Migration: prisma/migrations/20261203000000_wallets (idempotent). Apply: npx prisma migrate deploy, then npx prisma generate.
+After deploying, click "Credit past paid orders" once on the admin Wallets page.

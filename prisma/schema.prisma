@@ -81,6 +81,10 @@ model User {
   events        Event[]    @relation("OrganizerEvents")
   staffAccess   EventStaff[]
   collaborations     EventOrganizer[] @relation("Collaborator")
+  payoutAccount      PayoutAccount?
+  walletEntries      WalletEntry[]
+  withdrawals        WithdrawalRequest[] @relation("WithdrawalOwner")
+  withdrawalsDecided WithdrawalRequest[] @relation("WithdrawalDecider")
   collaboratorsAdded EventOrganizer[] @relation("CollaboratorAddedBy")
   invitationsSent OrganizerInvitation[] @relation("InvitedBy")
   scans         TicketScan[]
@@ -222,6 +226,7 @@ model Order {
   items    OrderItem[]
   payments Payment[]
   tickets  Ticket[]
+  walletEntries WalletEntry[]
   @@index([eventId, status])
   @@index([buyerEmail])
   @@index([referralCode])
@@ -368,4 +373,73 @@ model EventOrganizer {
   addedBy User? @relation("CollaboratorAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
   @@unique([eventId, userId])
   @@index([userId])
+}
+
+// ---------- wallets: a ledger of who is owed what. No money is stored here; it stays in the gateway/bank account. ----------
+enum WalletEntryType {
+  SALE
+  REFUND
+  WITHDRAWAL
+  WITHDRAWAL_REVERSAL
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  PAID
+  REJECTED
+}
+
+model PayoutAccount {
+  userId        String   @id
+  bankName      String
+  accountNumber String
+  accountName   String
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WalletEntry {
+  id           String          @id @default(cuid())
+  userId       String
+  type         WalletEntryType
+  amountMinor  Int // signed: credits are positive, debits negative
+  currency     String          @default("NGN")
+  orderId      String?
+  withdrawalId String?
+  note         String?
+  createdAt    DateTime        @default(now())
+
+  user       User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  order      Order?             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  withdrawal WithdrawalRequest? @relation(fields: [withdrawalId], references: [id], onDelete: Restrict)
+  @@unique([orderId, type]) // one sale credit and one refund reversal per order
+  @@unique([withdrawalId, type]) // one hold and one release per withdrawal
+  @@index([userId, createdAt])
+}
+
+model WithdrawalRequest {
+  id              String           @id @default(cuid())
+  userId          String
+  amountMinor     Int // taken out of the wallet
+  feeMinor        Int // kept by Ticket9ja
+  netMinor        Int // what the organizer is paid
+  currency        String           @default("NGN")
+  status          WithdrawalStatus @default(PENDING)
+  bankName        String
+  accountNumber   String
+  accountName     String
+  rejectionReason String?
+  payoutReference String?
+  decidedById     String?
+  decidedAt       DateTime?
+  paidAt          DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  user      User          @relation("WithdrawalOwner", fields: [userId], references: [id], onDelete: Restrict)
+  decidedBy User?         @relation("WithdrawalDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  entries   WalletEntry[]
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
 }

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { confirmOrderSale, reviveExpiredOrder } from "@/lib/inventory";
 import { enqueueTicketEmail } from "@/lib/outbox";
+import { creditSale, reverseSale } from "@/lib/wallet-service";
 import { issueTicketsForOrder } from "@/lib/tickets";
 import { PaymentConfigError, enabledProviderNames, getProvider } from "./registry";
 
@@ -120,6 +121,7 @@ export async function finalizePayment(paymentId: string): Promise<Outcome> {
     if (await confirmOrderSale(payment.orderId, tx)) {
       await issueTicketsForOrder(payment.orderId, tx);
       await enqueueTicketEmail(payment.orderId, tx);
+      await creditSale(tx, payment.orderId); // wallet credit in the same transaction as the tickets
       await tx.auditLog.create({ data: { action: "payment.succeeded", entityType: "Payment", entityId: paymentId } });
       return "issued";
     }
@@ -209,6 +211,7 @@ export async function refundPayment(actorId: string, paymentId: string) {
       for (const it of order.items) {
         await tx.$executeRaw`UPDATE "TicketType" SET "quantitySold" = GREATEST("quantitySold" - ${it.quantity}, 0) WHERE "id" = ${it.ticketTypeId}`;
       }
+      await reverseSale(tx, order.id);
     }
     await tx.auditLog.create({
       data: { actorId, action: "payment.refunded", entityType: "Payment", entityId: paymentId, metadata: { fullOrderRefund } },
