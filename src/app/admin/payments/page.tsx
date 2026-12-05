@@ -1,13 +1,27 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { formatMinor, minorToMajorInput } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PaymentActions } from "./payment-actions";
+import { CheckAll, CheckOne } from "./gateway-checks";
+import { reconcileOpenPayments } from "@/lib/payments/reconcile";
 
 type Claim = { claim?: { senderName?: string; note?: string } };
 
 export default async function AdminPayments() {
+  after(() => reconcileOpenPayments({ limit: 10 }).catch((e) => console.error("reconcile", e))); // opening this page also re-checks the gateway
+  const [gateway, lastEvent, lastReject] = await Promise.all([
+    db.payment.findMany({
+      where: { provider: { not: "manual" }, status: { in: ["PENDING", "INITIATED"] }, order: { status: { in: ["PENDING", "EXPIRED"] } } },
+      orderBy: { createdAt: "desc" }, take: 40,
+      select: { id: true, provider: true, amountMinor: true, currency: true, createdAt: true, order: { select: { reference: true, buyerName: true, status: true } } },
+    }),
+    db.paymentEvent.findFirst({ orderBy: { createdAt: "desc" }, select: { provider: true, type: true, createdAt: true, processedAt: true } }),
+    db.platformSetting.findUnique({ where: { key: "webhook:reject" } }),
+  ]);
+  const reject = lastReject?.value as { provider?: string; at?: string; keySet?: boolean } | null | undefined;
   const rows = await db.payment.findMany({
     where: { provider: "manual", status: "PENDING", order: { status: "PENDING" } },
     orderBy: [{ claimedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
@@ -20,6 +34,35 @@ export default async function AdminPayments() {
   const claimed = rows.filter((r) => r.claimedAt).length;
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-6 py-10">
+      <section aria-labelledby="gw" className="space-y-3 rounded-lg border p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="gw" className="text-lg font-semibold">Gateway payments waiting ({gateway.length})</h2>
+          <CheckAll />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Payments through PayOnUs or Korapay confirm by themselves. If one is paid but still waiting here, press Check now: it asks the gateway directly and shows the gateway&apos;s answer or error.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Last message from a gateway: {lastEvent ? `${lastEvent.provider} ${lastEvent.type} at ${lastEvent.createdAt.toISOString().replace("T", " ").slice(0, 16)} UTC${lastEvent.processedAt ? "" : " (not finished)"}` : "none received yet, so the gateway is not reaching the webhook"}.
+          {reject?.at ? ` Last REJECTED webhook (${reject.provider}) at ${reject.at.replace("T", " ").slice(0, 16)} UTC: ${reject.keySet ? "the signature did not match, check the webhook key" : "no webhook key is set on the server"}.` : ""}
+        </p>
+        {gateway.length > 0 && (
+          <Table>
+            <TableHeader><TableRow><TableHead>Order</TableHead><TableHead>Method</TableHead><TableHead>Amount</TableHead><TableHead>Started (UTC)</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {gateway.map((g) => (
+                <TableRow key={g.id}>
+                  <TableCell><div className="font-mono text-xs">{g.order.reference}</div><div className="text-xs text-muted-foreground">{g.order.buyerName}{g.order.status === "EXPIRED" ? " (reservation expired)" : ""}</div></TableCell>
+                  <TableCell>{g.provider}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatMinor(g.amountMinor, g.currency)}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">{g.createdAt.toISOString().replace("T", " ").slice(0, 16)}</TableCell>
+                  <TableCell><CheckOne paymentId={g.id} /></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </section>
       <h1 className="text-2xl font-semibold">Bank transfers to verify</h1>
       <p className="text-sm text-muted-foreground">
         Check each transfer on the bank statement (VFD MFB, Ticket9ja account). Match the amount and the order reference in the description, then confirm.

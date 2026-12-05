@@ -18,12 +18,12 @@ export function PayButton({ reference, label, provider, fresh, description, vari
   );
 }
 
-/** Re-checks the order every few seconds while a payment is in flight, for at most two minutes. */
+/** Re-checks the order every few seconds while a payment is in flight, for at most ten minutes. */
 export function AutoRefresh() {
   const router = useRouter();
   useEffect(() => {
-    const t = setInterval(() => router.refresh(), 5000);
-    const stop = setTimeout(() => clearInterval(t), 120_000);
+    const t = setInterval(() => router.refresh(), 6000);
+    const stop = setTimeout(() => clearInterval(t), 600_000);
     return () => { clearInterval(t); clearTimeout(stop); };
   }, [router]);
   return null;

@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
 import { createSession, destroySession } from "@/lib/auth";
 import { destinationAfterLogin } from "@/lib/redirects";
+import { describeDbError } from "@/lib/db-resilience";
 
 const schema = z.object({ email: z.string().email().toLowerCase(), password: z.string().min(1).max(200), next: z.string().max(200).optional() });
 
@@ -16,11 +17,24 @@ export async function login(_: unknown, form: FormData) {
   if (!(await allow("login", 10, 600))) return { error: "Too many attempts. Try again in a few minutes." };
   const parsed = schema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "Enter a valid email and password." };
-  const user = await db.user.findUnique({ where: { email: parsed.data.email } });
+  let user;
+  try {
+    user = await db.user.findUnique({ where: { email: parsed.data.email } });
+  } catch (e) {
+    const d = describeDbError(e);
+    console.error("login: database error", d.code, e);
+    return { error: `We could not reach the service just now. Please try again in a moment. (ref ${d.code})` };
+  }
   const ok = await verifyPassword(user?.passwordHash ?? DUMMY, parsed.data.password);
   if (!user || !ok || user.status !== "ACTIVE") return { error: "Invalid email or password." };
-  await createSession(user.id);
-  await db.auditLog.create({ data: { actorId: user.id, action: "auth.login", entityType: "User", entityId: user.id } });
+  try {
+    await createSession(user.id);
+    await db.auditLog.create({ data: { actorId: user.id, action: "auth.login", entityType: "User", entityId: user.id } });
+  } catch (e) {
+    const d = describeDbError(e);
+    console.error("login: could not start the session", d.code, e);
+    return { error: `We could not sign you in just now. Please try again in a moment. (ref ${d.code})` };
+  }
   redirect(destinationAfterLogin(parsed.data.next, user.role));
 }
 

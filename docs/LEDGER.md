@@ -166,3 +166,20 @@ rest. The Super Admin approves (or rejects with a reason: the full amount return
 Pages: organizer Wallet; admin Wallets (overall wallet, every organizer, per-organizer statement, "Credit past paid orders" for sales before wallets) and Withdrawals.
 Migration: prisma/migrations/20261203000000_wallets (idempotent). Apply: npx prisma migrate deploy, then npx prisma generate.
 After deploying, click "Credit past paid orders" once on the admin Wallets page.
+
+## Reliability and self-diagnosis: written, NOT yet verified
+Symptom: intermittent "Application error: a server-side exception" that clears after a few minutes while Vercel logs show nothing.
+Likely cause: database connections (Supabase session pooler allows 15 in total; every serverless instance opens its own) or a briefly unreachable database.
+Changes: pool defaults (3 connections per instance, 20 s timeouts) added to DATABASE_URL in code; reads retried twice on transient database errors (never writes);
+8 s time limit on email and payment-gateway calls; login and checkout turn database failures into a message with a ref code (DB_UNREACHABLE, DB_BUSY, DB_MISSING_TABLE...);
+error pages retry automatically once; instrumentation.ts logs one JSON line per failed request with the digest; /api/health (add ?token=HEALTH_TOKEN for details, no secrets);
+the shared event page is cached 20 s (cleared on edits); requests may run 30 s instead of 10.
+Recommended next step if DB_BUSY persists: switch Vercel's DATABASE_URL to the Supabase TRANSACTION pooler (port 6543, pgbouncer=true) using a dedicated role whose search_path is ticket9ja.
+
+## Gateway payments stuck on pending: fix written, NOT yet verified
+Verification code was checked against documentation.payonus.com (single verify: GET /api/v1/payment-requests/businesses/{businessId}?onusReference=, fields paymentStatus,
+amountPaid, merchantReference, currency): it matches. The likely cause is that no webhook reached the app (URL not set in the PayOnUs dashboard, or PAYONUS_WEBHOOK_KEY missing/wrong)
+and the customer's page stopped checking after 2 minutes.
+Fix: reconcileOpenPayments() re-checks every open gateway payment by asking the gateway (also late payments on expired orders); runs when the admin Payments page opens,
+from /api/cron/reconcile-payments (Bearer CRON_SECRET, call it every 2-5 minutes from any free cron service), and from the Check now / Check all buttons, which show the gateway's own error text.
+The admin Payments page shows the last webhook received and the last rejected one (and why). The customer's page keeps checking for 10 minutes.

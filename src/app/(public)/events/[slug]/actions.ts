@@ -6,6 +6,7 @@ import { z } from "zod";
 import { allow } from "@/lib/rate-limit";
 import { checkout } from "@/lib/checkout";
 import { InventoryError } from "@/lib/inventory";
+import { describeDbError } from "@/lib/db-resilience";
 
 const schema = z.object({
   eventId: z.string().min(1),
@@ -30,8 +31,9 @@ export async function startCheckout(_: unknown, form: FormData) {
     ({ reference } = await checkout({ eventId: parsed.data.eventId, buyerName: parsed.data.name, buyerEmail: parsed.data.email, lines, referral: typeof form.get("ref") === "string" ? (form.get("ref") as string) : undefined }));
   } catch (e) {
     if (e instanceof InventoryError) return { error: e.message };
-    console.error("checkout failed", e);
-    return { error: "Something went wrong. Please try again." };
+    const d = describeDbError(e);
+    console.error("checkout failed", d.code, e);
+    return { error: `Something went wrong on our side. Nothing was charged. Please try again in a moment. (ref ${d.code})` };
   }
   after(() => processOutbox(5).catch((e) => console.error("outbox", e)));
   redirect(`/orders/${reference}`);

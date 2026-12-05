@@ -1,4 +1,5 @@
 import { NextResponse, after } from "next/server";
+import { db } from "@/lib/db";
 import { processOutbox } from "@/lib/outbox";
 import { PaymentConfigError } from "@/lib/payments/registry";
 import { WebhookAuthError, processWebhook } from "@/lib/payments/service";
@@ -14,7 +15,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ provide
     after(() => processOutbox(5).catch((e) => console.error("outbox", e)));
     return NextResponse.json({ ok: true, ...result });
   } catch (e) {
-    if (e instanceof WebhookAuthError) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+    if (e instanceof WebhookAuthError) {
+      const value = { provider, at: new Date().toISOString(), keySet: !!(provider === "payonus" ? process.env.PAYONUS_WEBHOOK_KEY : process.env.KORAPAY_SECRET_KEY) };
+      await db.platformSetting.upsert({ where: { key: "webhook:reject" }, create: { key: "webhook:reject", value }, update: { value } }).catch(() => {});
+      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+    }
     if (e instanceof PaymentConfigError) return NextResponse.json({ error: "Not found" }, { status: 404 });
     console.error("webhook processing failed", e);
     return NextResponse.json({ error: "Processing error" }, { status: 500 }); // 5xx makes the gateway retry

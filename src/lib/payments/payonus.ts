@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
+import { timeoutSignal } from "@/lib/http";
 import type { PaymentProvider, VerifyResult } from "./types";
 
 /**
@@ -32,6 +33,7 @@ async function accessToken(rejected?: string): Promise<string> {
 
   const res = await fetch(`${baseUrl()}/api/v1/access-token`, {
     method: "POST",
+    signal: timeoutSignal(),
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ apiClientId: need("PAYONUS_CLIENT_ID"), apiClientSecret: need("PAYONUS_CLIENT_SECRET") }),
   });
@@ -53,6 +55,7 @@ async function api(path: string, init: RequestInit = {}): Promise<Response> {
   const call = (token: string) =>
     fetch(`${baseUrl()}${path}`, {
       ...init,
+      signal: timeoutSignal(),
       headers: { Accept: "application/json", "Content-Type": "application/json", ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
     });
   const first = await accessToken();

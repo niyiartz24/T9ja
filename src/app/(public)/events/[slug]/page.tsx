@@ -2,13 +2,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CalendarDays, MapPin, Wifi } from "lucide-react";
-import { db } from "@/lib/db";
+import { loadPublicEvent } from "@/lib/public-event";
 import { formatInTz } from "@/lib/events";
 import { available, salesWindowProblem } from "@/lib/ticket-types";
 import { TicketPicker, type PickerType } from "./ticket-picker";
 
-const load = (slug: string) =>
-  db.event.findUnique({ where: { slug }, include: { ticketTypes: { where: { isActive: true }, orderBy: { priceMinor: "asc" } } } });
+const load = (slug: string) => loadPublicEvent(slug);
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const event = await load((await params).slug);

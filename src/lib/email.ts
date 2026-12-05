@@ -1,3 +1,4 @@
+import { timeoutSignal } from "@/lib/http";
 export type EmailMessage = { to: string; subject: string; html: string; text: string };
 
 /** Throws on failure so callers can decide how to recover. */
@@ -11,6 +12,7 @@ export async function sendEmail(msg: EmailMessage): Promise<void> {
   }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    signal: timeoutSignal(),
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from, to: msg.to, subject: msg.subject, html: msg.html, text: msg.text }),
   });

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { timeoutSignal } from "@/lib/http";
 import type { PaymentProvider, VerifyResult } from "./types";
 
 /**
@@ -53,6 +54,7 @@ export const korapayProvider: PaymentProvider = {
     const publicHttps = /^https:\/\//.test(appUrl) && !/localhost|127\.0\.0\.1/.test(appUrl);
     const res = await fetch(`${BASE}/charges/initialize`, {
       method: "POST",
+      signal: timeoutSignal(),
       headers: { Authorization: `Bearer ${secret()}`, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
         amount: koboToNaira(i.amountMinor),
@@ -81,6 +83,7 @@ export const korapayProvider: PaymentProvider = {
   async verify(ref): Promise<VerifyResult> {
     const pending: VerifyResult = { status: "pending", amountMinor: 0, currency: "", reference: ref };
     const res = await fetch(`${BASE}/charges/${encodeURIComponent(ref)}`, {
+      signal: timeoutSignal(),
       headers: { Authorization: `Bearer ${secret()}`, Accept: "application/json" },
     });
     if (res.status === 404) return pending; // the customer has not opened checkout yet
