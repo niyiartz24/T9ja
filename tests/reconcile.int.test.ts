@@ -21,8 +21,8 @@ describe.skipIf(!url)("re-checking gateway payments (database)", () => {
     const { authorizationUrl } = await pay.startPayment(order.reference, "http://localhost:3000");
     return { order, ref: authorizationUrl!.split("/").pop()! };
   }
-  const gateway = (ref: string, amountMinor: number) =>
-    db.platformSetting.upsert({ where: { key: `mockgw:${ref}` }, create: { key: `mockgw:${ref}`, value: { status: "success", amountMinor, currency: "NGN" } }, update: { value: { status: "success", amountMinor, currency: "NGN" } } });
+  const gateway = (ref: string, amountMinor: number, status = "success") =>
+    db.platformSetting.upsert({ where: { key: `mockgw:${ref}` }, create: { key: `mockgw:${ref}`, value: { status, amountMinor, currency: "NGN" } }, update: { value: { status, amountMinor, currency: "NGN" } } });
 
   beforeAll(async () => {
     pay = await import("@/lib/payments/service");
@@ -75,5 +75,19 @@ describe.skipIf(!url)("re-checking gateway payments (database)", () => {
     await rec.reconcileOpenPayments({ limit: 200 });
     expect((await db.payment.findFirstOrThrow({ where: { providerReference: p.ref } })).status).toBe("REVIEW");
     expect(await db.ticket.count({ where: { orderId: p.order.id } })).toBe(0);
+  });
+
+  it("flags an expired payment window without closing it, and still honours a payment that arrives late", async () => {
+    const p = await pending();
+    await gateway(p.ref, 0, "expired");
+    await rec.reconcileOpenPayments({ limit: 200 });
+    const flagged = await db.payment.findFirstOrThrow({ where: { providerReference: p.ref } });
+    expect(flagged.status).toBe("PENDING"); // still being watched
+    expect((flagged.meta as { expired?: boolean }).expired).toBe(true);
+    expect((await db.order.findUniqueOrThrow({ where: { id: p.order.id } })).status).toBe("PENDING");
+    await gateway(p.ref, p.order.totalMinor, "success"); // the money turns up after all
+    await rec.reconcileOpenPayments({ limit: 200 });
+    expect((await db.order.findUniqueOrThrow({ where: { id: p.order.id } })).status).toBe("PAID");
+    expect(await db.ticket.count({ where: { orderId: p.order.id } })).toBe(1);
   });
 });

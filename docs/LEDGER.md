@@ -183,3 +183,18 @@ and the customer's page stopped checking after 2 minutes.
 Fix: reconcileOpenPayments() re-checks every open gateway payment by asking the gateway (also late payments on expired orders); runs when the admin Payments page opens,
 from /api/cron/reconcile-payments (Bearer CRON_SECRET, call it every 2-5 minutes from any free cron service), and from the Check now / Check all buttons, which show the gateway's own error text.
 The admin Payments page shows the last webhook received and the last rejected one (and why). The customer's page keeps checking for 10 minutes.
+
+## Expired PayOnUs accounts: fix written, NOT yet verified
+Cause of 'pending' and of money debited but not credited: PayOnUs dynamic accounts expire after a set period (the docs give no length and no way to set it) and the dashboard
+showed those payments as EXPIRED. The app treated EXPIRED as pending forever and never told customers the account is short-lived, so people paid dead accounts.
+Fix: verify() reports expired; the payment stays open (a late payment is still matched for 3 days) but is flagged, the customer page states the deadline
+(PAYONUS_ACCOUNT_VALID_MINUTES, default 15), hides the account once it has expired and offers new account details; admin Payments shows 'expired at the gateway'.
+The merchant refund API only refunds COMPLETED payins, so money sent to an expired account must be recovered through PayOnUs support.
+
+## Three gateways plus switches: written, NOT yet verified
+Methods: PayOnUs, Korapay, BudPay and manual transfer, offered in the order of PAYMENT_PROVIDERS (a method needs its keys too). BudPay adapter (Standard redirect): initialize,
+verify by our reference (uses requested_amount, the price before fees), webhook accepted unsigned because BudPay documents no signature, so it only triggers a check with the BudPay API.
+Webhooks about payments that are not ours are now ignored and stored nowhere; the webhook route has a rate limit.
+Admin 'Payment methods' page: switch any method off with a message. Customers still see it greyed out with that message and cannot start a payment with it (enforced in startPayment, not just hidden).
+Payments already in progress continue. Stored in one setting row (payment-methods), no migration. If the setting cannot be read everything stays available.
+BudPay request fields (reference, callback, amount as text) and its status values come from developer.budpay.com and are untested against BudPay.

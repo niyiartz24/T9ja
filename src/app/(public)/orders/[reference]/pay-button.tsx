@@ -4,8 +4,16 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { payNow } from "./actions";
 
-export function PayButton({ reference, label, provider, fresh, description, variant }: { reference: string; label: string; provider?: string; fresh?: boolean; description?: string; variant?: "default" | "outline" }) {
+export function PayButton({ reference, label, provider, fresh, description, variant, unavailable }: { reference: string; label: string; provider?: string; fresh?: boolean; description?: string; variant?: "default" | "outline"; unavailable?: string | null }) {
   const [state, action, pending] = useActionState(payNow, null);
+  if (unavailable) {
+    return (
+      <div className="space-y-1">
+        <Button type="button" variant="outline" className="w-full" disabled>{label}</Button>
+        <p role="status" className="text-xs text-destructive">{unavailable}</p>
+      </div>
+    );
+  }
   return (
     <form action={action} className="space-y-2">
       <input type="hidden" name="reference" value={reference} />

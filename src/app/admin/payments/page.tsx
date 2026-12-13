@@ -16,7 +16,7 @@ export default async function AdminPayments() {
     db.payment.findMany({
       where: { provider: { not: "manual" }, status: { in: ["PENDING", "INITIATED"] }, order: { status: { in: ["PENDING", "EXPIRED"] } } },
       orderBy: { createdAt: "desc" }, take: 40,
-      select: { id: true, provider: true, amountMinor: true, currency: true, createdAt: true, order: { select: { reference: true, buyerName: true, status: true } } },
+      select: { id: true, provider: true, meta: true, amountMinor: true, currency: true, createdAt: true, order: { select: { reference: true, buyerName: true, status: true } } },
     }),
     db.paymentEvent.findFirst({ orderBy: { createdAt: "desc" }, select: { provider: true, type: true, createdAt: true, processedAt: true } }),
     db.platformSetting.findUnique({ where: { key: "webhook:reject" } }),
@@ -53,7 +53,7 @@ export default async function AdminPayments() {
               {gateway.map((g) => (
                 <TableRow key={g.id}>
                   <TableCell><div className="font-mono text-xs">{g.order.reference}</div><div className="text-xs text-muted-foreground">{g.order.buyerName}{g.order.status === "EXPIRED" ? " (reservation expired)" : ""}</div></TableCell>
-                  <TableCell>{g.provider}</TableCell>
+                  <TableCell>{g.provider}{(g.meta as { expired?: boolean } | null)?.expired ? <div className="text-xs text-destructive">expired at the gateway</div> : null}</TableCell>
                   <TableCell className="whitespace-nowrap">{formatMinor(g.amountMinor, g.currency)}</TableCell>
                   <TableCell className="whitespace-nowrap text-xs">{g.createdAt.toISOString().replace("T", " ").slice(0, 16)}</TableCell>
                   <TableCell><CheckOne paymentId={g.id} /></TableCell>

@@ -84,4 +84,14 @@ describe("PayOnUs availability", () => {
     await expect(payonusProvider.verify("P9-abc", { onusReference: "ONUS-1" })).rejects.toThrow(/HTTP 401, sandbox environment.*Invalid client credentials/);
     vi.unstubAllGlobals();
   });
+
+  it("reports an EXPIRED payment as still pending but expired, never as paid", async () => {
+    vi.stubEnv("PAYONUS_CLIENT_ID", "id"); vi.stubEnv("PAYONUS_CLIENT_SECRET", "secret"); vi.stubEnv("PAYONUS_BUSINESS_ID", "biz");
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(json({ access_token: "tok", expires_in: 3600 }))
+      .mockResolvedValueOnce(json({ data: { paymentStatus: "EXPIRED", amountPaid: 0, currency: "NGN", merchantReference: "P9-abc" } })));
+    expect(await payonusProvider.verify("P9-abc", { onusReference: "ONUS-1" })).toMatchObject({ status: "pending", expired: true, amountMinor: 0 });
+    vi.unstubAllGlobals();
+  });
 });

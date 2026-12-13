@@ -7,6 +7,7 @@ const nav = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/events", label: "Events" },
   { href: "/admin/payments", label: "Payments" },
+  { href: "/admin/payment-methods", label: "Payment methods" },
   { href: "/admin/orders", label: "Orders" },
   { href: "/admin/wallets", label: "Wallets" },
   { href: "/admin/withdrawals", label: "Withdrawals" },
