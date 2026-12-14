@@ -43,3 +43,6 @@ export function getProvider(name?: string): PaymentProvider {
   if (!p) throw new PaymentConfigError(`Unknown payment provider "${n}".`);
   return p;
 }
+
+// Backward-compatible export for admin payment-methods.
+export const listProviders = enabledProviders;
